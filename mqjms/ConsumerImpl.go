@@ -132,7 +132,7 @@ func (consumer ConsumerImpl) receiveInternal(gmo *ibmmq.MQGMO) (jms20subset.Mess
 		// Set a finalizer on the message handle to allow it to be deleted
 		// when it is no longer referenced by an active object, to reduce/prevent
 		// memory leaks.
-		setMessageHandlerFinalizer(thisMsgHandle, consumer.ctx.ctxLock)
+		setMessageHandlerFinalizer(&thisMsgHandle, consumer.ctx.ctxLock)
 
 		// Message received successfully (without error).
 		// Determine on the basis of the format field what sort of message to create.
@@ -207,9 +207,9 @@ func (consumer ConsumerImpl) receiveInternal(gmo *ibmmq.MQGMO) (jms20subset.Mess
  * when it is no longer referenced by an active object, to reduce/prevent
  * memory leaks.
  */
-func setMessageHandlerFinalizer(thisMsgHandle ibmmq.MQMessageHandle, ctxLock *sync.Mutex) {
+func setMessageHandlerFinalizer(thisMsgHandle *ibmmq.MQMessageHandle, ctxLock *sync.Mutex) {
 
-	runtime.SetFinalizer(&thisMsgHandle, func(msgHandle *ibmmq.MQMessageHandle) {
+	runtime.SetFinalizer(thisMsgHandle, func(msgHandle *ibmmq.MQMessageHandle) {
 		ctxLock.Lock()
 		defer ctxLock.Unlock()
 

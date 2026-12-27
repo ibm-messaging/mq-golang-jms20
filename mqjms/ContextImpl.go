@@ -184,7 +184,7 @@ func (ctx ContextImpl) CreateTextMessage() jms20subset.TextMessage {
 	return &TextMessageImpl{
 		bodyStr: bodyStr,
 		MessageImpl: MessageImpl{
-			msgHandle: &thisMsgHandle,
+			msgHandle: thisMsgHandle,
 			ctxLock:   ctx.ctxLock,
 		},
 	}
@@ -192,7 +192,7 @@ func (ctx ContextImpl) CreateTextMessage() jms20subset.TextMessage {
 
 // createMsgHandle creates a new message handle object that can be used to
 // store and retrieve message properties.
-func (ctx ContextImpl) createMsgHandle(qMgr ibmmq.MQQueueManager) ibmmq.MQMessageHandle {
+func (ctx ContextImpl) createMsgHandle(qMgr ibmmq.MQQueueManager) *ibmmq.MQMessageHandle {
 
 	// Lock the context while we are making calls to the queue manager so that it
 	// doesn't conflict with the finalizer we use to delete unused MessageHandles.
@@ -205,7 +205,7 @@ func (ctx ContextImpl) createMsgHandle(qMgr ibmmq.MQQueueManager) ibmmq.MQMessag
 	// Set a finalizer on the message handle to allow it to be deleted
 	// when it is no longer referenced by an active object, to reduce/prevent
 	// memory leaks.
-	setMessageHandlerFinalizer(thisMsgHandle, ctx.ctxLock)
+	setMessageHandlerFinalizer(&thisMsgHandle, ctx.ctxLock)
 
 	if err != nil {
 		// No easy way to pass this error back to the application without
@@ -214,7 +214,7 @@ func (ctx ContextImpl) createMsgHandle(qMgr ibmmq.MQQueueManager) ibmmq.MQMessag
 		fmt.Println(err)
 	}
 
-	return thisMsgHandle
+	return &thisMsgHandle
 
 }
 
@@ -227,7 +227,7 @@ func (ctx ContextImpl) CreateTextMessageWithString(txt string) jms20subset.TextM
 	msg := &TextMessageImpl{
 		bodyStr: &txt,
 		MessageImpl: MessageImpl{
-			msgHandle: &thisMsgHandle,
+			msgHandle: thisMsgHandle,
 			ctxLock:   ctx.ctxLock,
 		},
 	}
@@ -244,7 +244,7 @@ func (ctx ContextImpl) CreateBytesMessage() jms20subset.BytesMessage {
 	return &BytesMessageImpl{
 		bodyBytes: thisBodyBytes,
 		MessageImpl: MessageImpl{
-			msgHandle: &thisMsgHandle,
+			msgHandle: thisMsgHandle,
 			ctxLock:   ctx.ctxLock,
 		},
 	}
@@ -258,7 +258,7 @@ func (ctx ContextImpl) CreateBytesMessageWithBytes(bytes []byte) jms20subset.Byt
 	return &BytesMessageImpl{
 		bodyBytes: &bytes,
 		MessageImpl: MessageImpl{
-			msgHandle: &thisMsgHandle,
+			msgHandle: thisMsgHandle,
 			ctxLock:   ctx.ctxLock,
 		},
 	}

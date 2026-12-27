@@ -10,7 +10,10 @@
 package main
 
 import (
+	"runtime"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/ibm-messaging/mq-golang-jms20/jms20subset"
 	"github.com/ibm-messaging/mq-golang-jms20/mqjms"
@@ -1672,5 +1675,135 @@ func TestPropertyConversionDouble(t *testing.T) {
 	assert.Equal(t, false, gotBoolLargeNegValue)
 	assert.Equal(t, false, gotBoolLargePosDecimalValue)
 	assert.Equal(t, false, gotBoolLargeNegDecimalValue)
+
+}
+
+/*
+ * Test that the properties of received messages can still be read after a garbage
+ * collection has taken place while the application is holding the messages.
+ */
+func TestPropertyReceivedMsgAfterGC(t *testing.T) {
+
+	// Loads CF parameters from connection_info.json and applicationApiKey.json in the Downloads directory
+	cf, cfErr := mqjms.CreateConnectionFactoryFromDefaultJSONFiles()
+	assert.Nil(t, cfErr)
+
+	// Creates a connection to the queue manager, using defer to close it automatically
+	// at the end of the function (if it was created successfully)
+	context, ctxErr := cf.CreateContext()
+	assert.Nil(t, ctxErr)
+	if context != nil {
+		defer context.Close()
+	}
+
+	// Set up objects for send/receive
+	queue := context.CreateQueue("DEV.QUEUE.1")
+	consumer, errCons := context.CreateConsumer(queue)
+	if consumer != nil {
+		defer consumer.Close()
+	}
+	assert.Nil(t, errCons)
+
+	producer := context.CreateProducer().SetTimeToLive(10000)
+	propName := "myProperty"
+	numMessages := 20
+
+	// Send the messages, each with a different property value.
+	for i := 0; i < numMessages; i++ {
+		propValue := strconv.Itoa(i)
+		txtMsg := context.CreateTextMessageWithString("RequestMsg")
+		assert.Nil(t, txtMsg.SetStringProperty(propName, &propValue))
+		assert.Nil(t, producer.Send(queue, txtMsg))
+	}
+
+	// Receive all of the messages before reading any of the properties.
+	var rcvMsgs []jms20subset.Message
+	for i := 0; i < numMessages; i++ {
+		rcvMsg, errRvc := consumer.ReceiveNoWait()
+		assert.Nil(t, errRvc)
+		if assert.NotNil(t, rcvMsg) {
+			rcvMsgs = append(rcvMsgs, rcvMsg)
+		}
+	}
+
+	// Run a garbage collection, and allow time for any finalizers to execute.
+	runtime.GC()
+	time.Sleep(200 * time.Millisecond)
+
+	// Check the property is still available on each message.
+	for i, rcvMsg := range rcvMsgs {
+		gotPropValue, propErr := rcvMsg.GetStringProperty(propName)
+		assert.Nil(t, propErr)
+		if assert.NotNil(t, gotPropValue) {
+			assert.Equal(t, strconv.Itoa(i), *gotPropValue)
+		}
+	}
+
+}
+
+/*
+ * Test that messages can still be sent, along with their properties, after a garbage
+ * collection has taken place since they were created.
+ */
+func TestPropertySendMsgAfterGC(t *testing.T) {
+
+	// Loads CF parameters from connection_info.json and applicationApiKey.json in the Downloads directory
+	cf, cfErr := mqjms.CreateConnectionFactoryFromDefaultJSONFiles()
+	assert.Nil(t, cfErr)
+
+	// Creates a connection to the queue manager, using defer to close it automatically
+	// at the end of the function (if it was created successfully)
+	context, ctxErr := cf.CreateContext()
+	assert.Nil(t, ctxErr)
+	if context != nil {
+		defer context.Close()
+	}
+
+	// Set up objects for send/receive
+	queue := context.CreateQueue("DEV.QUEUE.1")
+	consumer, errCons := context.CreateConsumer(queue)
+	if consumer != nil {
+		defer consumer.Close()
+	}
+	assert.Nil(t, errCons)
+
+	propName := "myProperty"
+	propValue := "myValue"
+
+	// Create a message using each of the different functions.
+	txtMsg := context.CreateTextMessage()
+	txtMsgWithString := context.CreateTextMessageWithString("RequestMsg")
+	bytesMsg := context.CreateBytesMessage()
+	bytesMsgWithBytes := context.CreateBytesMessageWithBytes([]byte("RequestMsg"))
+	bytesMsg.WriteBytes([]byte("RequestMsg"))
+
+	msgs := []jms20subset.Message{txtMsg, txtMsgWithString, bytesMsg, bytesMsgWithBytes}
+
+	for _, msg := range msgs {
+		assert.Nil(t, msg.SetStringProperty(propName, &propValue))
+	}
+
+	// Run a garbage collection, and allow time for any finalizers to execute.
+	runtime.GC()
+	time.Sleep(200 * time.Millisecond)
+
+	producer := context.CreateProducer().SetTimeToLive(10000)
+
+	// Now send each message and get it back again, to check that it roundtripped.
+	for _, msg := range msgs {
+		if !assert.Nil(t, producer.Send(queue, msg)) {
+			continue
+		}
+
+		rcvMsg, errRvc := consumer.ReceiveNoWait()
+		assert.Nil(t, errRvc)
+		if assert.NotNil(t, rcvMsg) {
+			gotPropValue, propErr := rcvMsg.GetStringProperty(propName)
+			assert.Nil(t, propErr)
+			if assert.NotNil(t, gotPropValue) {
+				assert.Equal(t, propValue, *gotPropValue)
+			}
+		}
+	}
 
 }
